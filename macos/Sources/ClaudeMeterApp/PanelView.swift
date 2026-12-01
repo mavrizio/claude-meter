@@ -186,8 +186,15 @@ struct StatsRow: View {
                 }
             }
             stat("COSTO") {
-                Text(state.costUsd.map { String(format: "$%.2f", $0) } ?? "--").monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(state.costUsd.map { String(format: "$%.2f", $0) } ?? "--").monospacedDigit()
+                    if state.costUsd != nil {
+                        Text("stima").font(.system(size: 8)).foregroundStyle(.tertiary)
+                    }
+                }
             }
+            .help("Stima di quanto costerebbe a prezzi di listino dell'API. In abbonamento (Pro/Max/Ultra) "
+                + "non e' un addebito: il consumo reale del piano sono gli archi SESSIONE 5H e SETTIMANA.")
             stat("RIGHE") {
                 HStack(spacing: 6) {
                     Text("+\(state.linesAdded ?? 0)").foregroundStyle(Palette.green.color)
