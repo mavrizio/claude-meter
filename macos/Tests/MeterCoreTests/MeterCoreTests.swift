@@ -149,4 +149,35 @@ final class MeterCoreTests: XCTestCase {
         XCTAssertEqual(onlyAccount?.fiveHour?.pct, 50)
         XCTAssertEqual(onlyAccount?.updatedAt, 0) // no fake "Claude is active" on the display
     }
+
+    func testVersionIsNewer() {
+        XCTAssertTrue(UpdateCheck.isNewer("0.3.0", than: "0.2.1"))
+        XCTAssertTrue(UpdateCheck.isNewer("0.2.2", than: "0.2.1"))
+        XCTAssertTrue(UpdateCheck.isNewer("1.0.0", than: "0.9.9"))
+        XCTAssertTrue(UpdateCheck.isNewer("v0.3.0", than: "0.2.1")) // tolerates a leading "v"
+        XCTAssertFalse(UpdateCheck.isNewer("0.2.1", than: "0.2.1"))
+        XCTAssertFalse(UpdateCheck.isNewer("0.2.0", than: "0.2.1"))
+        XCTAssertFalse(UpdateCheck.isNewer("0.2", than: "0.2.1"))   // 0.2 == 0.2.0 < 0.2.1
+    }
+
+    func testParsesGitHubRelease() throws {
+        let json = #"""
+        {"tag_name":"v0.3.0","html_url":"https://github.com/mavrizio/claude-meter/releases/tag/v0.3.0",
+         "body":"Note di rilascio",
+         "assets":[{"name":"ClaudeMeter-0.3.0.dmg.sha256","browser_download_url":"https://x/ignore"},
+                   {"name":"ClaudeMeter-0.3.0.dmg","browser_download_url":"https://x/ClaudeMeter-0.3.0.dmg"}]}
+        """#
+        let r = try UpdateCheck.parseRelease(Data(json.utf8))
+        XCTAssertEqual(r.version, "0.3.0")
+        XCTAssertEqual(r.tag, "v0.3.0")
+        XCTAssertEqual(r.notes, "Note di rilascio")
+        XCTAssertEqual(r.dmgURL.absoluteString, "https://x/ClaudeMeter-0.3.0.dmg")
+    }
+
+    func testReleaseWithoutDmgThrows() {
+        let json = #"{"tag_name":"v0.3.0","assets":[]}"#
+        XCTAssertThrowsError(try UpdateCheck.parseRelease(Data(json.utf8))) { e in
+            XCTAssertEqual(e as? UpdateError, .noAsset)
+        }
+    }
 }

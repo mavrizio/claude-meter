@@ -18,6 +18,19 @@ final class AppModel: @unchecked Sendable {
     private(set) var launchAtLogin = false
     var notice: String?
 
+    /// A newer release found on GitHub (nil = none yet / checking off). The panel offers to install it.
+    private(set) var availableUpdate: ReleaseInfo?
+    /// Whether the app checks GitHub for a newer release (daily). On by default; contacts only github.com,
+    /// a public repository, with no personal data.
+    var checkForUpdates: Bool = UserDefaults.standard.object(forKey: "checkForUpdates") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(checkForUpdates, forKey: "checkForUpdates")
+            if checkForUpdates { nextUpdateCheck = Date().addingTimeInterval(2) }
+            else { availableUpdate = nil }
+            tick()
+        }
+    }
+
     var paused = false { didSet { device.paused = paused } }
     var demo = false { didSet { if !demo { stateMTime = nil } ; tick() } }
     var showPercentInMenuBar: Bool = UserDefaults.standard.object(forKey: "showPercent") as? Bool ?? true {
@@ -64,6 +77,8 @@ final class AppModel: @unchecked Sendable {
     @ObservationIgnored private var accountPolling = false
     @ObservationIgnored private var accountBackoff: TimeInterval = 120
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
+    @ObservationIgnored private var nextUpdateCheck = Date.distantPast
+    @ObservationIgnored private var updateChecking = false
 
     /// The statusLine helper sits next to the app executable (Contents/MacOS, or .build/debug in dev).
     static var helperPath: String {
@@ -101,6 +116,7 @@ final class AppModel: @unchecked Sendable {
         }
         refreshSetup()
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        nextUpdateCheck = Date().addingTimeInterval(8) // let launch settle before the first check
         tick()
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -119,6 +135,7 @@ final class AppModel: @unchecked Sendable {
             state = UsageState.combined(file: fileState, account: useAccountUsage ? account : nil, now: now,
                                         maxAge: accountMaxAge)
         }
+        pollUpdateIfDue()
         device.setMessage(DeviceMessage.build(state: state, now: now))
     }
 
@@ -177,6 +194,56 @@ final class AppModel: @unchecked Sendable {
     func refreshSetup() {
         guard live else { return }
         setup = ClaudeSettings.status(helper: Self.helperPath)
+    }
+
+    // MARK: app updates
+
+    private func pollUpdateIfDue() {
+        guard live, checkForUpdates, !demo, !updateChecking, now >= nextUpdateCheck else { return }
+        updateChecking = true
+        let current = MeterVersion.marketing
+        Task.detached { [weak self] in
+            var found: ReleaseInfo?
+            var ok = true
+            do { found = try await UpdateCheck.latestIfNewer(than: current) }
+            catch { ok = false; NSLog("claude-meter update check: %@", String(describing: error)) }
+            DispatchQueue.main.async { self?.updateDidCheck(found, ok: ok) }
+        }
+    }
+
+    private func updateDidCheck(_ found: ReleaseInfo?, ok: Bool) {
+        updateChecking = false
+        guard checkForUpdates else { return } // switched off while the request was running
+        if let found { availableUpdate = found }
+        // Re-check daily; after a transient failure (offline) try again within the hour.
+        nextUpdateCheck = Date().addingTimeInterval(ok ? 24 * 3600 : 3600)
+    }
+
+    /// Downloads the release DMG and opens it, so the user drags the new app onto Applications.
+    func installUpdate() {
+        guard let up = availableUpdate else { return }
+        notice = "Scarico Claude Meter \(up.version)…"
+        let url = up.dmgURL, version = up.version
+        Task.detached { [weak self] in
+            do {
+                let (tmp, _) = try await URLSession.shared.download(from: url)
+                let dest = FileManager.default.temporaryDirectory.appendingPathComponent("ClaudeMeter-\(version).dmg")
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.moveItem(at: tmp, to: dest)
+                DispatchQueue.main.async {
+                    NSWorkspace.shared.open(dest)
+                    self?.notice = "Scaricato. Nella finestra che si apre, trascina Claude Meter su Applicazioni "
+                        + "(sostituendo la versione attuale), poi riapri l'app."
+                }
+            } catch {
+                DispatchQueue.main.async { self?.notice = "Download non riuscito: \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    func openReleasePage() {
+        guard let up = availableUpdate else { return }
+        NSWorkspace.shared.open(up.pageURL)
     }
 
     /// When to try again. Local problems retry soon and never escalate; only the service's own

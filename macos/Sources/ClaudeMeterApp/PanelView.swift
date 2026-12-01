@@ -19,6 +19,7 @@ struct PanelView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.setup != .ours { SetupCard() }
+            if let up = model.availableUpdate { UpdateBanner(info: up) }
 
             HStack(spacing: 22) {
                 RingGauge(title: "SESSIONE 5H", window: valid(model.state?.fiveHour),
@@ -54,6 +55,7 @@ struct PanelView: View {
 
             Toggle("Avvia al login", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
             Toggle("Percentuali nella barra dei menu", isOn: $model.showPercentInMenuBar)
+            Toggle("Controlla aggiornamenti", isOn: $model.checkForUpdates)
             AccountUsageSetting()
 
             HStack {
@@ -124,6 +126,29 @@ struct PanelView: View {
             lines.append(["Aggiornato da Claude Code \(when)", s.model].compactMap { $0 }.joined(separator: " · "))
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+/// Shown when a newer release is on GitHub; offers to download and open its DMG.
+struct UpdateBanner: View {
+    @Environment(AppModel.self) private var model
+    let info: ReleaseInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Aggiornamento disponibile", systemImage: "arrow.down.circle")
+                .font(.subheadline.bold())
+            Text("Claude Meter \(info.version) e' disponibile (hai la \(MeterVersion.marketing)).")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("Scarica e installa") { model.installUpdate() }
+                    .buttonStyle(.borderedProminent).tint(Palette.accent)
+                Button("Note") { model.openReleasePage() }.buttonStyle(.link)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
