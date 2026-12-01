@@ -110,7 +110,7 @@ void setup() {
   lv_display_set_flush_cb(disp, flush_cb);
   lv_display_set_buffers(disp, buf1, buf2, sizeof(buf1), LV_DISPLAY_RENDER_MODE_PARTIAL);
 
-  ui_init();
+  ui_init(FW_VERSION);
   Serial.println("{\"t\":\"hello\",\"fw\":\"" FW_VERSION "\"}");
 }
 

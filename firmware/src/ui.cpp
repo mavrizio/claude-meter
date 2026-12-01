@@ -43,6 +43,7 @@ static lv_obj_t *lbl_model, *lbl_clock, *dot, *lbl_mute, *toast;
 static lv_timer_t *toast_timer;
 static lv_obj_t *stats, *lbl_msg, *bar_ctx, *lbl_ctx, *lbl_cost, *lbl_add, *lbl_rem;
 static bool intro_done = false;
+static const char *fw_version = "";
 
 static const int SCR_W = 320, NPAGES = 2;
 static lv_obj_t *pages[NPAGES], *page_dots[NPAGES];
@@ -225,7 +226,7 @@ static void detail_build(Detail &t, lv_obj_t *parent, int y, const char *title, 
   t.weekly = weekly;
   lv_obj_t *card = mk_box(parent);
   lv_obj_set_pos(card, 8, y);
-  lv_obj_set_size(card, 304, 98);
+  lv_obj_set_size(card, 304, 94);
   lv_obj_set_style_radius(card, 12, 0);
   lv_obj_set_style_bg_color(card, C_SURFACE, 0);
   lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -413,7 +414,8 @@ static void intro_start() {
 }
 
 // ---------- public ----------
-void ui_init() {
+void ui_init(const char *version) {
+  fw_version = version;
   lv_obj_t *scr = lv_screen_active();
   lv_obj_set_style_bg_color(scr, C_BG, 0);
   lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -472,7 +474,13 @@ void ui_init() {
 
   // detail page
   detail_build(d_fh, pages[1], 30, "SESSIONE 5H", 5 * 3600, false);
-  detail_build(d_sd, pages[1], 134, "SETTIMANA", 7 * 86400, true);
+  detail_build(d_sd, pages[1], 130, "SETTIMANA", 7 * 86400, true);
+
+  // Discreet firmware version at the bottom of the detail page.
+  char ver[32];
+  snprintf(ver, sizeof ver, "claude meter %s", fw_version);
+  lv_obj_t *vlbl = mk_label(pages[1], &lv_font_montserrat_12, C_DIM, ver);
+  lv_obj_align(vlbl, LV_ALIGN_BOTTOM_MID, 0, -4);
 
   // gauges
   gauge_build(g_fh, page_main, 10, 34, "SESSIONE 5H", 5 * 3600);

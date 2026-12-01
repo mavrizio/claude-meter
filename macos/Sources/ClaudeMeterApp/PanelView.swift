@@ -73,6 +73,11 @@ struct PanelView: View {
                 .fixedSize()
                 Button("Esci") { NSApp.terminate(nil) }
             }
+
+            Text(versionLine)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .center)
         }
         .toggleStyle(.switch)
         .controlSize(.small)
@@ -97,6 +102,13 @@ struct PanelView: View {
     private func valid(_ w: UsageWindow?) -> UsageWindow? {
         guard let w, w.isValid(at: model.now) else { return nil }
         return w
+    }
+
+    /// App version plus the display's firmware version when the board is connected.
+    private var versionLine: String {
+        var s = "Claude Meter \(MeterVersion.marketing)"
+        if case let .connected(_, fw) = model.link { s += " · display \(fw)" }
+        return s
     }
 
     private func updatedText(_ s: UsageState) -> String {
