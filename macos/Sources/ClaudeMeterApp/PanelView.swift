@@ -20,6 +20,7 @@ struct PanelView: View {
             }
             if model.setup != .ours { SetupCard() }
             if let up = model.availableUpdate { UpdateBanner(info: up) }
+            if model.firmwareUpdateAvailable || model.firmwareFlash != .idle { FirmwareCard() }
 
             HStack(spacing: 22) {
                 RingGauge(title: "SESSIONE 5H", window: valid(model.state?.fiveHour),
@@ -65,6 +66,10 @@ struct PanelView: View {
                 Menu {
                     Toggle("Dati dimostrativi", isOn: $model.demo)
                     Divider()
+                    if AppModel.hasBundledFirmware, case .connected = model.link {
+                        Button("Riflasha il firmware del display") { model.updateFirmware() }
+                        Divider()
+                    }
                     Button("Rimuovi configurazione da Claude Code") { model.removeClaudeCodeConfiguration() }
                     Divider()
                     Text("Claude Meter \(MeterVersion.marketing) (\(MeterVersion.build))")
@@ -149,6 +154,49 @@ struct UpdateBanner: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Shown when the display runs older firmware than the app carries, and during a flash.
+struct FirmwareCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Firmware del display", systemImage: "cpu")
+                .font(.subheadline.bold())
+            content
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.firmwareFlash {
+        case let .running(pct):
+            Text("Aggiornamento in corso: non scollegare il display.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                ProgressView(value: Double(pct), total: 100).frame(width: 160).tint(Palette.accent)
+                Text("\(pct)%").font(.caption).monospacedDigit()
+            }
+        case .done:
+            Text("Aggiornato. Il display si riavvia.").font(.caption).foregroundStyle(.secondary)
+        case let .failed(msg):
+            Text("Non riuscito. \(msg)").font(.caption).foregroundStyle(Palette.amber.color)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Riprova") { model.updateFirmware() }.buttonStyle(.borderedProminent).tint(Palette.accent)
+        case .idle:
+            Text("Il display ha la \(boardFw), nell'app c'e' la \(MeterVersion.firmware).")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Aggiorna") { model.updateFirmware() }.buttonStyle(.borderedProminent).tint(Palette.accent)
+        }
+    }
+
+    private var boardFw: String {
+        if case let .connected(_, fw) = model.link { return fw }
+        return "?"
     }
 }
 

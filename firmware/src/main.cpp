@@ -9,7 +9,7 @@
 #include "touch.h"
 #include "ui.h"
 
-#define FW_VERSION "0.2.1"
+#define FW_VERSION "0.3.0"
 static const uint16_t SCR_W = 320, SCR_H = 240;
 static const uint32_t LINK_TIMEOUT_MS = 8000;
 

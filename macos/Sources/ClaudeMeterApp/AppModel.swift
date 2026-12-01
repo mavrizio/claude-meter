@@ -5,6 +5,14 @@ import Network
 import Observation
 import ServiceManagement
 
+/// Progress of a display-firmware flash.
+enum FirmwareFlash: Equatable {
+    case idle
+    case running(Int) // percent
+    case done
+    case failed(String)
+}
+
 /// App state. Everything here runs on the main thread (timer + main-queue callbacks); background
 /// work (account fetch) only hops back through DispatchQueue.main, hence @unchecked Sendable.
 @Observable
@@ -30,6 +38,18 @@ final class AppModel: @unchecked Sendable {
             tick()
         }
     }
+
+    /// Progress of a display-firmware flash (shown in the panel).
+    private(set) var firmwareFlash: FirmwareFlash = .idle
+    @ObservationIgnored private var firmwareFlashing = false
+
+    /// True when the connected display runs an older firmware than the one bundled in the app.
+    var firmwareUpdateAvailable: Bool {
+        guard !demo, Self.hasBundledFirmware, case let .connected(_, fw) = link else { return false }
+        return UpdateCheck.isNewer(MeterVersion.firmware, than: fw)
+    }
+
+    static let hasBundledFirmware = Bundle.main.url(forResource: "firmware", withExtension: "bin") != nil
 
     var paused = false { didSet { device.paused = paused } }
     var demo = false { didSet { if !demo { stateMTime = nil } ; tick() } }
@@ -244,6 +264,65 @@ final class AppModel: @unchecked Sendable {
     func openReleasePage() {
         guard let up = availableUpdate else { return }
         NSWorkspace.shared.open(up.pageURL)
+    }
+
+    // MARK: display firmware
+
+    static func bundledFirmwareImage() -> [UInt8]? {
+        guard let url = Bundle.main.url(forResource: "firmware", withExtension: "bin"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return [UInt8](data)
+    }
+
+    private var connectedPort: String? {
+        if case let .connected(p, _) = link { return p }
+        return nil
+    }
+
+    /// Flashes the bundled firmware onto the connected display over USB. Pauses the normal link to free
+    /// the port, flashes on a background thread reporting progress, then resumes (the board reboots).
+    func updateFirmware() {
+        guard !firmwareFlashing, let path = connectedPort else { return }
+        guard let image = Self.bundledFirmwareImage() else {
+            notice = "Firmware non incluso in questa build dell'app."
+            return
+        }
+        firmwareFlashing = true
+        firmwareFlash = .running(0)
+        let wasPaused = paused
+        paused = true // release the USB port for the flasher
+        Task.detached { [weak self] in
+            Thread.sleep(forTimeInterval: 1.0) // let the normal link close the port first
+            let result: Result<Void, Error>
+            do {
+                let port = try SerialPort(path: path)
+                defer { port.close() }
+                let flasher = EspFlasher(port: port)
+                try flasher.connect()
+                try flasher.flash(image: image) { written, total in
+                    let pct = total > 0 ? written * 100 / total : 0
+                    DispatchQueue.main.async { self?.firmwareFlash = .running(pct) }
+                }
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+            DispatchQueue.main.async { self?.firmwareDidFlash(result, restorePaused: wasPaused) }
+        }
+    }
+
+    private func firmwareDidFlash(_ result: Result<Void, Error>, restorePaused: Bool) {
+        firmwareFlashing = false
+        paused = restorePaused // resume the link; the board reboots into the new firmware
+        switch result {
+        case .success:
+            firmwareFlash = .done
+            notice = "Firmware del display aggiornato. Il display si riavvia."
+        case let .failure(e):
+            firmwareFlash = .failed(String(describing: e))
+            notice = "Aggiornamento firmware non riuscito: \(String(describing: e))"
+            NSLog("claude-meter firmware flash: %@", String(describing: e))
+        }
     }
 
     /// When to try again. Local problems retry soon and never escalate; only the service's own

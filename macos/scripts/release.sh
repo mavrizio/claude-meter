@@ -43,6 +43,8 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
+# Rebuild the bundled display firmware so the app ships the matching .bin (checks the versions match).
+scripts/build-firmware.sh
 APP_DIR="$OUT" UNIVERSAL=1 SIGN_ID="$SIGN_ID" scripts/build-app.sh release
 [ "$SIGN_ID" = "-" ] && codesign --force --deep --sign - "$OUT/Claude Meter.app" >/dev/null
 APP="$OUT/Claude Meter.app"

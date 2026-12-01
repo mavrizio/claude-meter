@@ -37,6 +37,13 @@ if [ ! -f "$ICON" ] || [ scripts/make-icon.swift -nt "$ICON" ]; then
 fi
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 
+# Display firmware bundled for the in-app updater (optional). Regenerate with scripts/build-firmware.sh.
+if [ -f Resources/firmware.bin ]; then
+    cp Resources/firmware.bin "$APP/Contents/Resources/firmware.bin"
+else
+    echo "Nota: Resources/firmware.bin assente: l'aggiornamento del firmware dall'app sara' disattivato." >&2
+fi
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

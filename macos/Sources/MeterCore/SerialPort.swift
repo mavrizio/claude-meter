@@ -31,6 +31,20 @@ public final class SerialPort {
     }
 
     static let TIOCEXCL: UInt = 0x2000_740D // _IO('t', 13), not imported into Swift
+    // Modem control lines, for driving the ESP32 auto-reset circuit (DTR->GPIO0, RTS->EN).
+    static let TIOCMGET: UInt = 0x4004_746A // _IOR('t', 106, int)
+    static let TIOCMSET: UInt = 0x8004_746D // _IOW('t', 109, int)
+    static let TIOCM_DTR: Int32 = 0x002
+    static let TIOCM_RTS: Int32 = 0x004
+
+    /// Sets the DTR and RTS lines together (one TIOCMGET + TIOCMSET), as esptool's UnixTightReset does.
+    public func setDTRandRTS(dtr: Bool, rts: Bool) {
+        var status: Int32 = 0
+        _ = withUnsafeMutablePointer(to: &status) { ioctl(fd, SerialPort.TIOCMGET, $0) }
+        if dtr { status |= SerialPort.TIOCM_DTR } else { status &= ~SerialPort.TIOCM_DTR }
+        if rts { status |= SerialPort.TIOCM_RTS } else { status &= ~SerialPort.TIOCM_RTS }
+        _ = withUnsafeMutablePointer(to: &status) { ioctl(fd, SerialPort.TIOCMSET, $0) }
+    }
 
     deinit { close() }
 
@@ -61,16 +75,21 @@ public final class SerialPort {
         return Array(buf[0..<n])
     }
 
-    public func write(_ text: String) throws {
-        let bytes = Array(text.utf8)
+    public func write(_ text: String) throws { try write(Array(text.utf8)) }
+
+    public func write(_ bytes: [UInt8]) throws {
+        guard !bytes.isEmpty else { return }
         var off = 0, retries = 0
-        while off < bytes.count {
-            let n = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress! + off, bytes.count - off) }
-            if n < 0 {
-                if errno == EAGAIN, retries < 200 { retries += 1; usleep(2000); continue }
-                throw SerialError.io(errno)
+        try bytes.withUnsafeBytes { raw in
+            let base = raw.baseAddress!
+            while off < bytes.count {
+                let n = Darwin.write(fd, base + off, bytes.count - off)
+                if n < 0 {
+                    if errno == EAGAIN, retries < 500 { retries += 1; usleep(2000); continue }
+                    throw SerialError.io(errno)
+                }
+                off += n
             }
-            off += n
         }
     }
 

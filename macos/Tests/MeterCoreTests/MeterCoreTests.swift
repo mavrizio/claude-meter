@@ -180,4 +180,34 @@ final class MeterCoreTests: XCTestCase {
             XCTAssertEqual(e as? UpdateError, .noAsset)
         }
     }
+
+    // MARK: ESP32 flasher protocol (pure framing/checksum, matches esptool)
+
+    func testLittleEndian32() {
+        XCTAssertEqual(le32(0x04030201), [0x01, 0x02, 0x03, 0x04])
+        XCTAssertEqual(le32(0), [0, 0, 0, 0])
+    }
+
+    func testFlasherChecksum() {
+        XCTAssertEqual(EspFlasher.checksum([]), 0xEF)          // seed only
+        XCTAssertEqual(EspFlasher.checksum([0xEF]), 0x00)
+        XCTAssertEqual(EspFlasher.checksum([0x01, 0x02]), 0xEF ^ 0x01 ^ 0x02)
+    }
+
+    func testFlasherCommandPacket() {
+        // header: dir(0x00), op, len LE16, chk LE32, then data
+        XCTAssertEqual(EspFlasher.commandPacket(op: 0x02, data: [0xAA, 0xBB], chk: 0),
+                       [0x00, 0x02, 0x02, 0x00, 0, 0, 0, 0, 0xAA, 0xBB])
+        // the SYNC payload is 36 bytes: 0x07 0x07 0x12 0x20 then 32x 0x55
+        let sync: [UInt8] = [0x07, 0x07, 0x12, 0x20] + Array(repeating: 0x55, count: 32)
+        let pkt = EspFlasher.commandPacket(op: 0x08, data: sync, chk: 0)
+        XCTAssertEqual(Array(pkt[0..<4]), [0x00, 0x08, 0x24, 0x00]) // len 0x24 = 36
+    }
+
+    func testFlasherSlipEscaping() {
+        // 0xC0 -> 0xDB 0xDC, 0xDB -> 0xDB 0xDD, wrapped in 0xC0 delimiters
+        XCTAssertEqual(EspFlasher.slipFrame([0xC0, 0xDB, 0x01]),
+                       [0xC0, 0xDB, 0xDC, 0xDB, 0xDD, 0x01, 0xC0])
+        XCTAssertEqual(EspFlasher.slipFrame([0x00, 0x08]), [0xC0, 0x00, 0x08, 0xC0])
+    }
 }
