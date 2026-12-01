@@ -10,7 +10,7 @@ Display da scrivania (ESP32 + LCD 2.8") che mostra i **limiti d'uso di Claude** 
 - arco **SESSIONE 5H** (% della finestra di 5 ore) + conto alla rovescia del reset
 - arco **SETTIMANA** (% della finestra di 7 giorni) + reset
 - pallino bianco "ritmo" sull'arco = dove saresti se distribuissi l'uso uniformemente nella finestra
-- scheda in basso: % contesto della sessione, costo $ della sessione, righe +/−
+- scheda in basso: % contesto della sessione, costo $ della sessione (**stima a listino API, non un addebito** — vedi nota sotto), righe +/−
 - header: modello, ora locale, pallino stato (grigio = Mac assente, verde = collegato, arancione = Claude attivo <20 s)
 
 Ispirato a https://github.com/KfirLevy258/Blink (Zephyr, licenza non commerciale) ma **riscritto da zero**,
@@ -92,6 +92,15 @@ funziona.
   ogni finestra può mancare; Claude Code la toglie quando `resets_at` è passato.
   Altri campi usati: `model.display_name`, `context_window.used_percentage`, `cost.total_cost_usd`,
   `cost.total_lines_added/removed`. Schema completo: https://code.claude.com/docs/en/statusline
+
+  **Nota sul "costo" (importante, non confondere l'utente)**: `cost.total_cost_usd` è una **stima** che
+  Claude Code calcola moltiplicando i token della sessione per i prezzi di listino dell'API. Per un utente
+  in **abbonamento (Pro/Max/Ultra) NON è un addebito**: nulla viene scalato da un portafoglio a consumo.
+  È solo informativo, e cresce a ogni risposta (più in fretta con Opus e con molto contesto, es. tante
+  sessioni MCP attive). L'**unica** metrica che riflette il consumo reale del piano sono gli archi
+  `rate_limits.five_hour`/`seven_day` (gli stessi numeri del dashboard Anthropic e di `/usage`). Quindi:
+  l'arco sale ma il "$" fa paura → va chiarito che sono cose scollegate. (Il "$" ha senso come addebito
+  vero solo se Claude Code gira autenticato con una `ANTHROPIC_API_KEY`/console invece che con l'abbonamento.)
 - `statusline.py` conserva i limiti precedenti se il payload nuovo non li ha (sessione appena aperta) e sono
   ancora validi. Scrittura atomica (tempfile + os.replace). Stampa anche una status line colorata nel terminale.
 - `meterd.py` tiene la porta **sempre aperta** (aprirla resetta l'ESP32), auto-detect della porta, riconnessione,
