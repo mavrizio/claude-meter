@@ -34,10 +34,15 @@ public final class EspFlasher {
 
     /// Resets into the bootloader and syncs. Tries the tight reset first, then the classic one.
     public func connect() throws {
-        for attempt in 0..<8 {
+        for attempt in 0..<10 {
             resetIntoBootloader(tight: attempt % 2 == 0)
             drain()
-            do { try sync(); return } catch { continue }
+            // After a single reset the ROM often misses the first SYNC or two; esptool resends SYNC
+            // several times on the same connection (without re-resetting) before giving up and
+            // resetting again. Doing only one SYNC per reset was why syncing failed on real hardware.
+            for _ in 0..<7 {
+                do { try sync(); return } catch { continue }
+            }
         }
         throw EspFlashError.sync
     }
@@ -49,9 +54,11 @@ public final class EspFlasher {
 
         let size = image.count
         let numBlocks = (size + Self.flashBlock - 1) / Self.flashBlock
-        // FLASH_BEGIN erases up front; ESP32 ROM takes an extra "encrypted" word (0).
+        // FLASH_BEGIN: erase_size, num_blocks, block_size, offset. The original ESP32 ROM has
+        // SUPPORTS_ENCRYPTED_FLASH = false, so (unlike S2/S3/C3…) it takes NO trailing "encrypted"
+        // word — sending one makes the ROM reject the command with reason 5 (invalid params).
         var params = le32(UInt32(size)) + le32(UInt32(numBlocks))
-            + le32(UInt32(Self.flashBlock)) + le32(offset) + le32(0)
+            + le32(UInt32(Self.flashBlock)) + le32(offset)
         _ = try checkCommand(.flashBegin, params, timeout: 60)
         params.removeAll()
 
@@ -70,8 +77,9 @@ public final class EspFlasher {
             progress?(written, size)
         }
 
-        // Leave flash mode (stay in loader), then hard-reset to boot the new firmware.
-        _ = try checkCommand(.flashEnd, le32(1), timeout: 5)
+        // Each FLASH_DATA has already committed its block. We deliberately do NOT send FLASH_END:
+        // on the ROM loader (no stub) it exits the bootloader and the ROM rejects it (reason 6), so
+        // esptool skips it too and relies on a hard reset. Hard-reset via DTR/RTS to boot the firmware.
         reboot()
     }
 
@@ -107,8 +115,8 @@ public final class EspFlasher {
 
     private func sync() throws {
         let data: [UInt8] = [0x07, 0x07, 0x12, 0x20] + Array(repeating: 0x55, count: 32)
-        _ = try command(.sync, data, timeout: 0.5)   // a matching response = the chip is in download mode
-        for _ in 0..<7 { _ = try? readPacket(timeout: 0.1) } // drain the extra sync replies
+        _ = try command(.sync, data, timeout: 0.1)   // a matching response = the chip is in download mode
+        for _ in 0..<7 { _ = try? readPacket(timeout: 0.05) } // drain the extra sync replies
     }
 
     private func drain() {
