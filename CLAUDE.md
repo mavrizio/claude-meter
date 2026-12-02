@@ -224,7 +224,7 @@ Swift Package (swift-tools 5.9, macOS 14+), modellato su `../sdclone`.
 
 ```bash
 cd macos
-swift build && swift test                       # 13 test MeterCore
+swift build && swift test                       # 20 test MeterCore
 scripts/build-app.sh                            # crea build/Claude Meter.app
 open "build/Claude Meter.app"
 .build/debug/ClaudeMeterApp --snapshot /tmp/p   # PNG del pannello (chiaro/scuro) con dati demo, senza USB
@@ -243,7 +243,7 @@ Per flashare il firmware: "Sospendi collegamento" nel pannello (o chiudere l'app
 - Stato runtime: `~/.claude-meter/state.json`, `~/.claude-meter/meterd.log`.
 - Il venv usa il Python di Homebrew: se brew aggiorna Python e il daemon smette di partire → rilanciare install.sh.
 
-## Stato attuale (27 nov 2026)
+## Stato attuale (2 dic 2026)
 
 - ✅ Firmware v0.1.0 funzionante sulla scheda, grafica approvata dall'utente.
 - ✅ Firmware **v0.2.1** (27/11) sulla scheda: LED allarme (silenziabile col tocco lungo) + touch con pagina
@@ -258,24 +258,32 @@ Per flashare il firmware: "Sospendi collegamento" nel pannello (o chiudere l'app
 - ✅ **Release GitHub v0.2.1** (27/11): https://github.com/mavrizio/claude-meter/releases/tag/v0.2.1 con DMG,
   firmware unico e `.sha256` (riscaricati e verificati). Procedura: `release.sh` → firmware unico (sopra) →
   `shasum` → `gh release create vX.Y.Z --target main --notes-file … <file>`; note in italiano.
-- ✅ **DMG 0.2.1 notarizzato** (27/11, Accepted, id 5151f0cd) in `macos/build/release/ClaudeMeter-0.2.1.dmg`
-  (non in git; `scripts/release.sh` lo rigenera e **cancella** `build/release/`, quindi anche i DMG
-  precedenti). Il Leggimi spiega la privacy dell'opzione account.
-- Stato sul Mac dell'utente (27/11 ore 17:10): LaunchAgent Python rimosso; **app 0.2.1 installata in
-  `/Applications/Claude Meter.app`** dal DMG notarizzato (opzione "Limiti dal tuo account" **attiva**), **"Avvia al login" attivo** (SMAppService, abilitato);
-  la `statusLine` punta a `/Applications/Claude Meter.app/Contents/MacOS/claude-meter-statusline`
-  (ultimo backup `settings.json.bak-claude-meter-20261127-175542`). La copia in `macos/build/` resta solo per
-  sviluppo: **mai aprirla insieme a quella installata** (porta USB esclusiva). Se si prova una build di
-  sviluppo, il pannello mostrerà "Aggiorna" (percorso diverso): ricordarsi di ripuntare a /Applications.
+- ✅ **DMG 0.2.1 notarizzato** (27/11, Accepted, id 5151f0cd). (`scripts/release.sh` rigenera e **cancella**
+  `build/release/` a ogni esecuzione, quindi anche i DMG precedenti; non è in git.)
+- ✅ Firmware **v0.3.0** (1/12) e app **v0.3.0 / build 4** (2/12): numero di versione a schermo (pannello +
+  pagina Dettaglio del display), auto-update dell'app dal repo GitHub, e **flash del firmware del display
+  dall'app via USB** (`EspFlasher`). Il flash è stato **collaudato su hardware il 2/12** e ha richiesto 3
+  correzioni al protocollo ROM dell'ESP32 (vedi commit `369645c`): SYNC ripetuto dopo un reset, FLASH_BEGIN
+  senza la 5ª parola "encrypted", FLASH_END non inviato sul ROM loader. Flusso UI "Riflasha" verificato dall'utente.
+- ✅ **Release GitHub v0.3.0** (2/12): https://github.com/mavrizio/claude-meter/releases/tag/v0.3.0 — DMG
+  universale notarizzato (Accepted, id 80b54a05), firmware unico `claude-meter-firmware-0.3.0.bin` e `.sha256`,
+  riscaricati e verificati.
+- Stato sul Mac dell'utente (2/12): **installazione pulita della 0.3.0** in `/Applications/Claude Meter.app`
+  dal DMG (un'unica copia su disco; le `.app` di sviluppo in `macos/build/` sono state cancellate e
+  LaunchServices ricostruito). App in esecuzione, "Avvia al login" attivo, opzione "Limiti dal tuo account"
+  attiva. ⚠️ La `statusLine` si era ripuntata **alla build di sviluppo** (`macos/build/...`) provando l'app dev;
+  ora ripuntata a `/Applications/Claude Meter.app/Contents/MacOS/claude-meter-statusline`
+  (ultimo backup `settings.json.bak-claude-meter-20261202-105552`). Se si riprova una build di sviluppo:
+  **mai aprirla insieme alla installata** (porta USB esclusiva), il pannello mostrerà "Aggiorna" (percorso
+  diverso) → ricordarsi di **ripuntare la statusLine a /Applications** prima di cancellare la build dev.
   ⚠️ `scripts/build-app.sh` cancella e ricrea `build/Claude Meter.app`: chiudere prima l'app di sviluppo.
 - Verificato: il display si aggiorna **solo da Claude Code nel terminale**; il pannello VS Code non esegue la
   statusLine. L'utente valuta `claudeCode.useTerminal`.
 - ⏭ Prossimi, da decidere con l'utente:
-  1. ~~installare l'app in /Applications e attivare "Avvia al login"~~ ✅ fatto 27/11;
-  2. **dal 27/11 l'utente prova l'app 0.2.1 + firmware 0.2.1 per qualche giorno**; se non ci sono intoppi,
-     provare il DMG 0.2.1 su un altro Mac (kit regalo per l'amico). Alla ripresa chiedere com'è andata;
-  3. ~~fonte dati per chi usa solo la chat~~ ✅ opzione "Limiti dal tuo account" nell'app 0.2.0;
-  4. idee firmware (~~touch, LED, silenzia LED~~ ✅ 0.2.x; luminosità automatica scartata) e app (notifiche >90%). Vedi [docs/roadmap.md](docs/roadmap.md).
+  1. ~~app in /Applications + "Avvia al login"~~ ✅; ~~versione a schermo, auto-update, flash da app~~ ✅ (v0.3.0);
+  2. provare il kit (DMG 0.3.0 + display) su un altro Mac (regalo per l'amico); alla ripresa chiedere com'è andata;
+  3. ~~fonte dati per chi usa solo la chat~~ ✅ opzione "Limiti dal tuo account";
+  4. idee app: notifiche >90%. Vedi [docs/roadmap.md](docs/roadmap.md).
 
 ## Convenzioni
 
